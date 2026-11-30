@@ -1,7 +1,7 @@
 asyncapi: 3.1.0
 info:
   title: Eventos de Menu con Inventario
-  version: 1.0.0
+  version: 2.0.0
   description: |-
     Contrato de eventos asíncronos entre el servicio Menu y el servicio de Inventario,
     alineado con la ERS 3.3.0 (RF-INTG-03, RF-INTG-04 y RF-INTG-05). Estos son todos los
@@ -24,7 +24,8 @@ info:
     cantidad expresada en la unidad que Inventario establece para el artículo.
 
     Disponibilidad. inventory.source.availability.updated fija la disponibilidad de toda
-    opción cuyo origen es sourceId: si es una receta, de todas las opciones que la usan; si
+    opción cuyo origen es plateId, el mismo UUID que Menu envía como sourceId en
+    menu.source.*: si es una receta, de todas las opciones que la usan; si
     es una opción, de esa opción. Un artículo retirado de Inventario llega como isAvailable
     false; no existe un evento de retiro. Ningún evento cambia el estado administrativo.
 
@@ -98,7 +99,7 @@ channels:
     title: Disponibilidad de un origen de contenido
     description: >-
       Inventario publica la disponibilidad de un origen de contenido (RF-INTG-03). Menu fija
-      isAvailable de toda opción cuyo origen es sourceId (todas las opciones que usan la
+      isAvailable de toda opción cuyo origen es plateId (todas las opciones que usan la
       receta, o la propia opción INVENTORY_ITEM) y recalcula la disponibilidad de grupos de
       selección, ofertas y entradas (RF-DISP-06), sin cambiar ningún status. Un artículo
       retirado de Inventario llega como isAvailable false.
@@ -219,12 +220,12 @@ components:
         - name: recetaNoDisponible
           summary: La receta deja de estar disponible
           payload:
-            sourceId: c4813f65-00b4-4921-874e-03c555796401
+            plateId: c4813f65-00b4-4921-874e-03c555796401
             isAvailable: false
         - name: opcionDisponible
           summary: La opción de contenido directo vuelve a estar disponible
           payload:
-            sourceId: 89cce4da-2f19-4d27-942d-b2ee82fb5402
+            plateId: 89cce4da-2f19-4d27-942d-b2ee82fb5402
             isAvailable: true
   schemas:
     SourceId:
@@ -338,10 +339,10 @@ components:
     InventorySourceAvailabilityUpdatedPayload:
       type: object
       required:
-        - sourceId
+        - plateId
         - isAvailable
       properties:
-        sourceId:
+        plateId:
           $ref: '#/components/schemas/SourceId'
         isAvailable:
           type: boolean
