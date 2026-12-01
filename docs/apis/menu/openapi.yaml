@@ -1,17 +1,18 @@
 openapi: 3.1.0
 info:
   title: API de Menu y referencia externa de Inventario
-  version: 8.1.0
+  version: 9.0.0
   description: >-
     Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las
     consultas externas de Inventario. Las operaciones de Menu se organizan por recurso
     bajo el prefijo /menu y sus rutas son relativas a una URL base que termina en /api/v1;
     el contrato no define el host de despliegue. El frontend llama directamente al
     microservicio de Inventario para /items y /items/{id}; el backend de Menu no implementa
-    esas rutas. InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
+    esas rutas. El listado de Inventario identifica cada artículo con _id.
+    InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
 
 
-    Permisos. La credencial Bearer es un JWT emitido por un servicio externo que incluye la
+    Permisos de Menu. La credencial Bearer es un JWT emitido por un servicio externo que incluye la
     lista permissions con valores de formato modulo:recurso:accion. Las operaciones protegidas
     declaran en x-required-permission los permisos que exigen. Si falta un permiso requerido,
     se responde 403 sin aplicar cambios. GET /menu/media/images/{imageId} es público y se puede
@@ -163,6 +164,14 @@ components:
         JWT emitido por un servicio externo con la lista permissions (formato
         modulo:recurso:accion) que Menu compara con x-required-permission de
         las operaciones protegidas.
+    inventoryBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        El guard de Inventario valida el JWT en Authorization y lee la
+        identidad y los permisos de las cabeceras proxy x-user-id y
+        x-user-permissions.
   schemas:
     PageMeta:
       $ref: ./components/schemas/Common.yaml#/PageMeta

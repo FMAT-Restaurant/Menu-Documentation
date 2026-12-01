@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: API de Menu y referencia externa de Inventario
-  version: 8.0.1
+  version: 9.0.0
   description: |-
-    Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las consultas externas de Inventario. Las operaciones de Menu se organizan por recurso bajo el prefijo /menu y sus rutas son relativas a una URL base que termina en /api/v1; el contrato no define el host de despliegue. El frontend llama directamente al microservicio de Inventario para /items y /items/{id}; el backend de Menu no implementa esas rutas. InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
+    Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las consultas externas de Inventario. Las operaciones de Menu se organizan por recurso bajo el prefijo /menu y sus rutas son relativas a una URL base que termina en /api/v1; el contrato no define el host de despliegue. El frontend llama directamente al microservicio de Inventario para /items y /items/{id}; el backend de Menu no implementa esas rutas. El listado de Inventario identifica cada artículo con _id. InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
 
-    Permisos. La credencial Bearer es un JWT emitido por un servicio externo que incluye la lista permissions con valores de formato modulo:recurso:accion. Cada operación declara en x-required-permission los permisos que exige; sin el permiso requerido se responde 403 sin aplicar cambios. En PATCH /menu/entries/{entryId} y PATCH /menu/offers/{offerId} la lista contiene el permiso de gestión y el de estado: un cuerpo sin cambios de estado exige el de gestión, uno con solo cambios de estado exige el de estado y uno que los mezcla exige ambos. Menu no autentica a quien solicita ni asigna permisos.
+    Permisos de Menu. La credencial Bearer es un JWT emitido por un servicio externo que incluye la lista permissions con valores de formato modulo:recurso:accion. Las operaciones protegidas declaran en x-required-permission los permisos que exigen. Si falta un permiso requerido, se responde 403 sin aplicar cambios. GET /menu/media/images/{imageId} es público y se puede consultar sin token ni permisos. En PATCH /menu/entries/{entryId} y PATCH /menu/offers/{offerId} la lista contiene el permiso de gestión y el de estado: un cuerpo sin cambios de estado exige el de gestión, uno con solo cambios de estado exige el de estado y uno que los mezcla exige ambos. Menu no autentica a quien solicita ni asigna permisos.
 
     Estado y disponibilidad. status es el estado administrativo y solo lo cambia el administrador: ACTIVE, INACTIVE o ARCHIVED en entradas, y ACTIVE o INACTIVE en ofertas y opciones; los grupos de selección no tienen estado. isAvailable es la disponibilidad derivada, de solo lectura, que el servidor recalcula en entradas, ofertas, grupos de selección y opciones a partir de los eventos de disponibilidad de orígenes que emite Inventario y de la composición. Una oferta es ordenable si ella y su entrada están ACTIVE y ambas tienen isAvailable true. Ningún cambio de disponibilidad modifica status. Las entradas y las ofertas nuevas inician INACTIVE.
 
@@ -19,7 +19,7 @@ info:
 
     Errores. Los rechazos por reglas de dominio incluyen error.code en 409 y error.details.violations[].code en 422, con los valores de DomainErrorCode. Si Menu no puede consultar Inventario para validar artículos o para leer los datos de artículo de una receta, devuelve 502 sin aplicar cambios.
 
-    Eventos. Los eventos asíncronos entre Menu e Inventario no forman parte de este contrato HTTP: se definen en el contrato AsyncAPI docs/apis/menu/asyncapi.yaml (versión 1.0.0). Menu publica menu.source.created, menu.source.updated y menu.source.deleted para cada receta y cada opción INVENTORY_ITEM, y consume inventory.source.availability.updated para recalcular isAvailable. Las garantías de entrega quedan pendientes en OPEN-011 de la ERS.
+    Eventos. Los eventos asíncronos entre Menu e Inventario no forman parte de este contrato HTTP: se definen en el contrato AsyncAPI docs/apis/menu/asyncapi.yaml (versión 2.0.0). Menu publica menu.source.created, menu.source.updated y menu.source.deleted para cada receta y cada opción INVENTORY_ITEM, y consume inventory.source.availability.updated para recalcular isAvailable. Las garantías de entrega quedan pendientes en OPEN-011 de la ERS.
   license:
     name: MIT
     url: https://github.com/FMAT-Restaurant/Menu-Documentation/blob/main/LICENSE
@@ -1657,37 +1657,83 @@ paths:
       tags:
         - Inventario
       operationId: searchInventoryItems
-      x-required-permission: []
-      summary: Consultar artículos del servicio externo de Inventario
-      description: Operación del microservicio externo de Inventario, llamada directamente por el frontend para buscar artículos de Inventario por texto con q y seleccionarlos en líneas de ingrediente u opciones. El backend de Menu no implementa esta ruta. Devuelve una lista plana, sin paginación; el contrato documenta id, name y unit, y los demás campos y comportamientos se rigen por el contrato de Inventario. La autenticación y la autorización de esta ruta las define el servicio de Inventario y no se rigen por los permisos de Menu; por eso x-required-permission está vacío.
+      security:
+        - inventoryBearerAuth: []
+      x-required-permission:
+        - inventory:items:read
+      summary: Listado de artículos del inventario
+      description: Operación del microservicio externo de Inventario, llamada directamente por el frontend para seleccionar artículos en líneas de ingrediente u opciones. Devuelve únicamente artículos activos (isActive igual a true) en orden estable por _id ascendente. Si la página solicitada excede el total de páginas, la respuesta devuelve la última página con estado 200. El guard valida el JWT de Authorization y lee la identidad y los permisos de las cabeceras proxy. Requiere inventory:items:read.
       parameters:
-        - $ref: '#/components/parameters/SearchQuery'
-        - $ref: '#/components/parameters/IfNoneMatch'
+        - name: x-user-id
+          in: header
+          required: true
+          description: Identificador del usuario proporcionado por el proxy.
+          schema:
+            type: string
+          example: '1'
+        - name: x-user-permissions
+          in: header
+          required: true
+          description: Permisos del usuario proporcionados por el proxy.
+          schema:
+            type: string
+          example: inventory:items:read
+        - name: q
+          in: query
+          required: false
+          description: Busca coincidencias parciales por nombre sin distinguir mayúsculas y minúsculas. Por ejemplo, q=tom encuentra «Tomate perita».
+          schema:
+            type: string
+          example: tom
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          description: Número de artículos por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 50
       responses:
         '200':
-          description: Lista plana de artículos coincidentes, sin paginación.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
+          description: Página de artículos activos que coinciden con la consulta.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/InventoryItemListResponse'
               examples:
                 articulosEncontrados:
-                  summary: Artículo de inventario encontrado
+                  summary: Primera página del listado de artículos
                   value:
-                    - id: CARNE-150G
-                      name: Carne Molida Res 80/20
-                      unit: g
-        '304':
-          $ref: '#/components/responses/NotModified'
+                    items:
+                      - _id: 665f...
+                        sku: ING-0001
+                        name: Tomate
+                        description: Tomate fresco
+                        category: Verduras
+                        unit: kg
+                        minStock: 5
+                        isPerishable: true
+                        storageCondition: Refrigerado
+                        averageCost: 18.5
+                        supplierIdSugested: 665a...
+                        reservedStock: 2
+                        totalStock: 30
+                        isActive: true
+                        createdAt: '2026-11-01T12:00:00Z'
+                        updatedAt: '2026-11-02T12:00:00Z'
+                    total: 87
+                    page: 1
+                    limit: 20
+                    totalPages: 5
+        '400':
+          description: Parámetros de consulta inválidos, como page=0, limit=200 o un valor que no es entero para page o limit.
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Falta Authorization con esquema Bearer o el JWT es inválido. Se rechazan otros esquemas, como Basic.
         '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
+          description: El usuario carece del permiso inventory:items:read.
   /items/{id}:
     servers:
       - url: https://{inventoryHost}
@@ -1817,10 +1863,10 @@ paths:
       tags:
         - Imágenes
       operationId: getMenuImage
-      x-required-permission:
-        - menu:images:write
+      security: []
+      x-required-permission: []
       summary: Consultar una imagen
-      description: Devuelve la imagen y su ETag vigente, que se envía en If-Match para reemplazar su archivo. Exige menu:images:write porque solo sirve para preparar ese reemplazo.
+      description: Consulta pública que devuelve los metadatos de la imagen y su ETag vigente sin autenticación ni permisos. El ETag se envía en If-Match para reemplazar el archivo.
       parameters:
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
@@ -1843,10 +1889,6 @@ paths:
                       thumbnailUrl: https://cdn.example.com/menu/hamburguesa-hawaiana-thumb.jpg
         '304':
           $ref: '#/components/responses/NotModified'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
@@ -1923,7 +1965,12 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT emitido por un servicio externo con la lista permissions (formato modulo:recurso:accion) que Menu compara con x-required-permission de cada operación.
+      description: JWT emitido por un servicio externo con la lista permissions (formato modulo:recurso:accion) que Menu compara con x-required-permission de las operaciones protegidas.
+    inventoryBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: El guard de Inventario valida el JWT en Authorization y lee la identidad y los permisos de las cabeceras proxy x-user-id y x-user-permissions.
   schemas:
     PageMeta:
       type: object
@@ -2133,14 +2180,73 @@ components:
         data:
           $ref: '#/components/schemas/Image'
     InventoryItemListResponse:
-      type: array
-      description: Lista plana, sin paginación, de artículos de Inventario que coinciden con la búsqueda `q`. Cada elemento puede traer campos adicionales no documentados que se ignoran; solo interesan `id`, `name` y `unit`.
-      items:
-        $ref: '#/components/schemas/InventoryItem'
-      example:
-        - id: CARNE-150G
-          name: Carne Molida Res 80/20
-          unit: g
+      type: object
+      description: Página de artículos activos del catálogo de Inventario.
+      required:
+        - items
+        - total
+        - page
+        - limit
+        - totalPages
+      properties:
+        items:
+          type: array
+          description: Artículos de la página, ordenados por _id ascendente.
+          items:
+            type: object
+            properties:
+              _id:
+                type: string
+              sku:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+              category:
+                type: string
+              unit:
+                type: string
+              minStock:
+                type: number
+              isPerishable:
+                type: boolean
+              storageCondition:
+                type: string
+              averageCost:
+                type: number
+              supplierIdSugested:
+                type: string
+              reservedStock:
+                type: number
+              totalStock:
+                type: number
+              isActive:
+                type: boolean
+                const: true
+              createdAt:
+                type: string
+                format: date-time
+              updatedAt:
+                type: string
+                format: date-time
+        total:
+          type: integer
+          minimum: 0
+          description: Total de artículos activos que coinciden con la consulta.
+        page:
+          type: integer
+          minimum: 1
+          description: Número de la página devuelta.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Límite de artículos por página.
+        totalPages:
+          type: integer
+          minimum: 0
+          description: Total de páginas de la consulta.
     InventoryItemResponse:
       type: object
       description: Respuesta con el artículo de inventario consultado.

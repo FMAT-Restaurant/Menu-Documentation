@@ -12,46 +12,95 @@ inventoryItems:
   get:
     tags: [Inventario]
     operationId: searchInventoryItems
-    x-required-permission: []
-    summary: Consultar artículos del servicio externo de Inventario
+    security:
+      - inventoryBearerAuth: []
+    x-required-permission: [inventory:items:read]
+    summary: Listado de artículos del inventario
     description: >-
       Operación del microservicio externo de Inventario, llamada directamente
-      por el frontend para buscar artículos de Inventario por texto con q y
-      seleccionarlos en líneas de ingrediente u opciones. El backend de Menu no
-      implementa esta ruta. Devuelve una lista plana, sin paginación; el
-      contrato documenta id, name y unit, y los demás campos y comportamientos
-      se rigen por el contrato de Inventario. La autenticación y la
-      autorización de esta ruta las define el servicio de Inventario y no se
-      rigen por los permisos de Menu; por eso x-required-permission está
-      vacío.
+      por el frontend para seleccionar artículos en líneas de ingrediente u
+      opciones. Devuelve únicamente artículos activos (isActive igual a true)
+      en orden estable por _id ascendente. Si la página solicitada excede el
+      total de páginas, la respuesta devuelve la última página con estado 200.
+      El guard valida el JWT de Authorization y lee la identidad y los
+      permisos de las cabeceras proxy. Requiere inventory:items:read.
     parameters:
-      - $ref: ../openapi.yaml#/components/parameters/SearchQuery
-      - $ref: ../openapi.yaml#/components/parameters/IfNoneMatch
+      - name: x-user-id
+        in: header
+        required: true
+        description: Identificador del usuario proporcionado por el proxy.
+        schema:
+          type: string
+        example: '1'
+      - name: x-user-permissions
+        in: header
+        required: true
+        description: Permisos del usuario proporcionados por el proxy.
+        schema:
+          type: string
+        example: inventory:items:read
+      - name: q
+        in: query
+        required: false
+        description: >-
+          Busca coincidencias parciales por nombre sin distinguir mayúsculas y
+          minúsculas. Por ejemplo, q=tom encuentra «Tomate perita».
+        schema:
+          type: string
+        example: tom
+      - $ref: ../openapi.yaml#/components/parameters/Page
+      - name: limit
+        in: query
+        required: false
+        description: Número de artículos por página.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        example: 50
     responses:
       '200':
-        description: Lista plana de artículos coincidentes, sin paginación.
-        headers:
-          ETag:
-            $ref: ../openapi.yaml#/components/headers/ETag
+        description: Página de artículos activos que coinciden con la consulta.
         content:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/InventoryItemListResponse
             examples:
               articulosEncontrados:
-                summary: Artículo de inventario encontrado
+                summary: Primera página del listado de artículos
                 value:
-                  - id: CARNE-150G
-                    name: Carne Molida Res 80/20
-                    unit: g
-      '304':
-        $ref: ../openapi.yaml#/components/responses/NotModified
+                  items:
+                    - _id: '665f...'
+                      sku: ING-0001
+                      name: Tomate
+                      description: Tomate fresco
+                      category: Verduras
+                      unit: kg
+                      minStock: 5
+                      isPerishable: true
+                      storageCondition: Refrigerado
+                      averageCost: 18.5
+                      supplierIdSugested: '665a...'
+                      reservedStock: 2
+                      totalStock: 30
+                      isActive: true
+                      createdAt: '2026-11-01T12:00:00Z'
+                      updatedAt: '2026-11-02T12:00:00Z'
+                  total: 87
+                  page: 1
+                  limit: 20
+                  totalPages: 5
+      '400':
+        description: >-
+          Parámetros de consulta inválidos, como page=0, limit=200 o un valor
+          que no es entero para page o limit.
       '401':
-        $ref: ../openapi.yaml#/components/responses/Unauthorized
+        description: >-
+          Falta Authorization con esquema Bearer o el JWT es inválido.
+          Se rechazan otros esquemas, como Basic.
       '403':
-        $ref: ../openapi.yaml#/components/responses/Forbidden
-      '429':
-        $ref: ../openapi.yaml#/components/responses/TooManyRequests
+        description: El usuario carece del permiso inventory:items:read.
 
 inventoryItemById:
   servers:

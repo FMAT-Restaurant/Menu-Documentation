@@ -1,6 +1,6 @@
 # Contrato OpenAPI del servicio Menu
 
-Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 8.1.0; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
+Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 9.0.0; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
 
 ## Índice
 
@@ -27,13 +27,13 @@ API_BASE_URL identifica el host de las rutas de Menu y termina en `/api/v1`. Tod
 
 `GET /items` y `GET /items/{id}` se incluyen como referencias para consulta de los trabajadores frontend, pero pertenecen al servicio externo de Inventario y el frontend las llama directamente en el host propio de Inventario. Ese host se configura para cada despliegue; no forma parte de API_BASE_URL. Las rutas de Inventario son relativas al host de Inventario; su URL base y su prefijo de ruta reales no están definidos y pueden cambiar. Menu no implementa esas rutas y solo conserva referencias a artículos.
 
-Las respuestas JSON exitosas usan el campo `data`; las listas agregan `meta`. Como excepción, la búsqueda `GET /items` del servicio externo de Inventario devuelve una lista plana sin `data` ni `meta`.
+Las respuestas JSON exitosas de Menu usan el campo `data`; las listas agregan `meta`. `GET /items` devuelve la colección paginada de Inventario con `items`, `total`, `page`, `limit` y `totalPages`.
 
-Las solicitudes requieren una credencial Bearer, salvo `GET /menu/media/images/{imageId}`, que es público. Toda modificación, cambio de estado, eliminación o reemplazo del archivo de una imagen (`PATCH`, `DELETE` y `PUT`) exige `If-Match` con el ETag fuerte vigente: su ausencia devuelve `428` y un valor obsoleto devuelve `412`, sin cambios. Las consultas aceptan `If-None-Match` y responden `304` si el recurso no cambió. Los ETag de los ejemplos tienen la forma `"v3"`.
+Las solicitudes requieren una credencial Bearer, salvo `GET /menu/media/images/{imageId}`, que es público. Toda modificación, cambio de estado, eliminación o reemplazo del archivo de una imagen (`PATCH`, `DELETE` y `PUT`) exige `If-Match` con el ETag fuerte vigente: su ausencia devuelve `428` y un valor obsoleto devuelve `412`, sin cambios. Las consultas que declaran `If-None-Match` responden `304` si el recurso no cambió. Los ETag de los ejemplos tienen la forma `"v3"`.
 
 ## Permisos
 
-La credencial Bearer es un JWT emitido por un servicio externo con la lista `permissions`; cada permiso tiene el formato `modulo:recurso:accion`. El campo `x-required-permission` enumera los permisos exigidos por cada operación. Si falta un permiso exigido, se responde `403` sin cambios. Un PATCH que mezcla cambios de estado con otros cambios exige los dos permisos.
+En Menu, la credencial Bearer es un JWT emitido por un servicio externo con la lista `permissions`; cada permiso tiene el formato `modulo:recurso:accion`. El campo `x-required-permission` enumera los permisos exigidos por cada operación. Si falta un permiso exigido, se responde `403` sin cambios. Un PATCH que mezcla cambios de estado con otros cambios exige los dos permisos.
 
 | Permiso | Etiqueta UI | Descripción | Protege (operación → elemento UI) |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Reglas condicionales de los dos PATCH que declaran dos permisos:
 - `PATCH /menu/entries/{entryId}`: un cuerpo sin `status` exige `menu:entries:write`; un cuerpo con solo `status` exige `menu:entries:status`; un cuerpo que mezcla `status` con otros campos exige ambos permisos.
 - `PATCH /menu/offers/{offerId}`: cuenta como cambio de estado el `status` de la oferta o el `status` de una opción existente (con `optionId`); el `status` de una opción nueva forma parte de su alta. Un cuerpo sin cambios de estado exige `menu:offers:write`; un cuerpo con solo cambios de estado exige `menu:offers:status`; un cuerpo que los mezcla con otros cambios exige ambos permisos.
 
-Las rutas de Inventario se autorizan según el contrato de Inventario (`x-required-permission: []`). Menu no autentica a quien solicita ni asigna permisos (RF-GEN-01).
+Inventario autoriza sus propias rutas. `GET /items` exige `inventory:items:read`. Menu no autentica a quien solicita ni asigna permisos (RF-GEN-01).
 
 ## Estados y disponibilidad
 
@@ -184,7 +184,31 @@ Los datos de `inventoryItem` incluidos en las líneas de ingrediente se leen de 
 
 `InventoryItem.id` e `inventoryItemId` son strings opacos sin requisito de formato UUID, por ejemplo `CARNE-150G`.
 
-`GET /items` busca artículos mediante `q` y devuelve una lista JSON plana, sin paginación; cada artículo documenta `id`, `name` y `unit`, y los demás campos se rigen según el contrato de Inventario.
+`GET /items` devuelve solo artículos activos (`isActive: true`), en orden estable por `_id` ascendente. La respuesta `200` contiene `items`, `total`, `page`, `limit` y `totalPages`. El esquema y el ejemplo de respuesta completa están en la [referencia OpenAPI de Inventario](../paths/inventory.yaml).
+
+El guard de Inventario valida el JWT en `Authorization: Bearer <token>` y lee las cabeceras proxy `x-user-id` y `x-user-permissions`. El listado requiere `inventory:items:read`.
+
+| Parámetro opcional | Tipo | Comportamiento |
+|---|---|---|
+| `q` | string | Coincidencia parcial por nombre, sin distinguir mayúsculas. `q=tom` encuentra «Tomate perita». |
+| `page` | entero | Página desde 1, con valor predeterminado 1. Si excede el total de páginas, se devuelve la última página. |
+| `limit` | entero | Artículos por página, con valor predeterminado 20 y máximo 100. |
+
+```bash
+# Primera página con los valores predeterminados
+curl -H "Authorization: Bearer $TOKEN" \
+     -H "x-user-id: 1" -H "x-user-permissions: inventory:items:read" \
+     http://localhost:3000/items
+
+# Buscar «tomate», página 2, con 50 artículos por página
+curl -H "Authorization: Bearer $TOKEN" \
+     -H "x-user-id: 1" -H "x-user-permissions: inventory:items:read" \
+     "http://localhost:3000/items?q=tomate&page=2&limit=50"
+```
+
+- `400` si la consulta es inválida, por ejemplo `page=0`, `limit=200` o un valor no entero para `page` o `limit`.
+- `401` si falta `Authorization: Bearer <token>` o se usa otro esquema como `Basic`.
+- `403` si falta `inventory:items:read`.
 
 `GET /items/{id}` consulta el detalle mediante un `id` de tipo string genérico y devuelve `data` con `id`, `name` y `unit`. Lo no documentado aquí se rige según el contrato de Inventario.
 
