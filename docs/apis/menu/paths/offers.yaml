@@ -58,6 +58,8 @@ offers:
         $ref: ../openapi.yaml#/components/responses/Unauthorized
       '403':
         $ref: ../openapi.yaml#/components/responses/Forbidden
+      '422':
+        $ref: ../openapi.yaml#/components/responses/UnprocessableEntity
       '429':
         $ref: ../openapi.yaml#/components/responses/TooManyRequests
 
