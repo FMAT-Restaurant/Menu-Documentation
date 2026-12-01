@@ -1,11 +1,11 @@
 # Contrato OpenAPI del servicio Menu
 
-Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 8.0.1; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
+Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 8.1.0; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
 
 ## Índice
 
 - [Especificación principal](../openapi.yaml): servidor, seguridad, rutas y registro de componentes.
-- [Contrato de eventos](../asyncapi.yaml): AsyncAPI 3.1.0, versión 1.0.0, con los eventos que Menu publica y consume.
+- [Contrato de eventos](../asyncapi.yaml): AsyncAPI 3.1.0, versión 2.0.0, con los eventos que Menu publica y consume.
 - [Resumen de eventos](events.md): cuándo se emite cada evento y sus payloads.
 - [Vista renderizada de eventos](https://fmat-restaurant.github.io/Menu-Documentation/events/): el contrato AsyncAPI presentado en el sitio de documentación.
 - [Bundle compilado](../dist/openapi.yaml): documento autocontenido para herramientas que no resuelven referencias a archivos externos.
@@ -29,11 +29,11 @@ API_BASE_URL identifica el host de las rutas de Menu y termina en `/api/v1`. Tod
 
 Las respuestas JSON exitosas usan el campo `data`; las listas agregan `meta`. Como excepción, la búsqueda `GET /items` del servicio externo de Inventario devuelve una lista plana sin `data` ni `meta`.
 
-Las solicitudes requieren una credencial Bearer. Toda modificación, cambio de estado, eliminación o reemplazo del archivo de una imagen (`PATCH`, `DELETE` y `PUT`) exige `If-Match` con el ETag fuerte vigente: su ausencia devuelve `428` y un valor obsoleto devuelve `412`, sin cambios. Las consultas aceptan `If-None-Match` y responden `304` si el recurso no cambió. Los ETag de los ejemplos tienen la forma `"v3"`.
+Las solicitudes requieren una credencial Bearer, salvo `GET /menu/media/images/{imageId}`, que es público. Toda modificación, cambio de estado, eliminación o reemplazo del archivo de una imagen (`PATCH`, `DELETE` y `PUT`) exige `If-Match` con el ETag fuerte vigente: su ausencia devuelve `428` y un valor obsoleto devuelve `412`, sin cambios. Las consultas aceptan `If-None-Match` y responden `304` si el recurso no cambió. Los ETag de los ejemplos tienen la forma `"v3"`.
 
 ## Permisos
 
-La credencial Bearer es un JWT emitido por un servicio externo con la lista `permissions`; cada permiso tiene el formato `modulo:recurso:accion`. Cada operación declara en `x-required-permission` los permisos que exige y, sin ellos, se responde `403` sin cambios. Un PATCH que mezcla cambios de estado con otros cambios exige los dos permisos.
+La credencial Bearer es un JWT emitido por un servicio externo con la lista `permissions`; cada permiso tiene el formato `modulo:recurso:accion`. El campo `x-required-permission` enumera los permisos exigidos por cada operación. Si falta un permiso exigido, se responde `403` sin cambios. Un PATCH que mezcla cambios de estado con otros cambios exige los dos permisos.
 
 | Permiso | Etiqueta UI | Descripción | Protege (operación → elemento UI) |
 |---|---|---|---|
@@ -49,7 +49,9 @@ La credencial Bearer es un JWT emitido por un servicio externo con la lista `per
 | `menu:offers:status` | Cambiar estado de ofertas | Activar e inactivar ofertas y opciones | `PATCH /menu/offers/{id}` con `status` de la oferta o de las opciones → interruptores de estado |
 | `menu:recipes:read` | Ver recetas | Consultar recetas y su historial | `GET /menu/recipes[/{id}]`, `GET …/revisions[/{rev}]` → biblioteca e historial |
 | `menu:recipes:write` | Gestionar recetas | Crear, editar y eliminar recetas | `POST`, `PATCH` y `DELETE /menu/recipes…` → «Nueva», «Editar» y «Eliminar receta» |
-| `menu:images:write` | Gestionar imágenes | Cargar imágenes y reemplazar su archivo | `POST /menu/media/images`, `PUT /menu/media/images/{id}` (y `GET /menu/media/images/{id}` para obtener el ETag) → selector y «Cambiar imagen» |
+| `menu:images:write` | Gestionar imágenes | Cargar imágenes y reemplazar su archivo | `POST /menu/media/images`, `PUT /menu/media/images/{id}` → selector y «Cambiar imagen» |
+
+`GET /menu/media/images/{imageId}` es público y devuelve los metadatos de la imagen y su ETag sin token ni permisos.
 
 Reglas condicionales de los dos PATCH que declaran dos permisos:
 

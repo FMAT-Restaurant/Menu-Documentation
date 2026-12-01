@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de Menu y referencia externa de Inventario
-  version: 8.0.2
+  version: 8.1.0
   description: >-
     Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las
     consultas externas de Inventario. Las operaciones de Menu se organizan por recurso
@@ -12,11 +12,12 @@ info:
 
 
     Permisos. La credencial Bearer es un JWT emitido por un servicio externo que incluye la
-    lista permissions con valores de formato modulo:recurso:accion. Cada operación declara
-    en x-required-permission los permisos que exige; sin el permiso requerido se responde 403
-    sin aplicar cambios. En PATCH /menu/entries/{entryId} y PATCH /menu/offers/{offerId} la
-    lista contiene el permiso de gestión y el de estado: un cuerpo sin cambios de estado exige
-    el de gestión, uno con solo cambios de estado exige el de estado y uno que los mezcla
+    lista permissions con valores de formato modulo:recurso:accion. Las operaciones protegidas
+    declaran en x-required-permission los permisos que exigen. Si falta un permiso requerido,
+    se responde 403 sin aplicar cambios. GET /menu/media/images/{imageId} es público y se puede
+    consultar sin token ni permisos. En PATCH /menu/entries/{entryId} y PATCH /menu/offers/{offerId}
+    la lista contiene el permiso de gestión y el de estado: un cuerpo sin cambios de estado
+    exige el de gestión, uno con solo cambios de estado exige el de estado y uno que los mezcla
     exige ambos. Menu no autentica a quien solicita ni asigna permisos.
 
 
@@ -77,7 +78,7 @@ info:
 
 
     Eventos. Los eventos asíncronos entre Menu e Inventario no forman parte de este contrato
-    HTTP: se definen en el contrato AsyncAPI docs/apis/menu/asyncapi.yaml (versión 1.0.0).
+    HTTP: se definen en el contrato AsyncAPI docs/apis/menu/asyncapi.yaml (versión 2.0.0).
     Menu publica menu.source.created, menu.source.updated y menu.source.deleted para cada
     receta y cada opción INVENTORY_ITEM, y consume inventory.source.availability.updated para
     recalcular isAvailable. Las garantías de entrega quedan pendientes en OPEN-011 de la ERS.
@@ -161,7 +162,7 @@ components:
       description: >-
         JWT emitido por un servicio externo con la lista permissions (formato
         modulo:recurso:accion) que Menu compara con x-required-permission de
-        cada operación.
+        las operaciones protegidas.
   schemas:
     PageMeta:
       $ref: ./components/schemas/Common.yaml#/PageMeta

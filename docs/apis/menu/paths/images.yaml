@@ -110,13 +110,13 @@ imageById:
   get:
     tags: [Imágenes]
     operationId: getMenuImage
-    x-required-permission:
-      - menu:images:write
+    security: []
+    x-required-permission: []
     summary: Consultar una imagen
     description: >-
-      Devuelve la imagen y su ETag vigente, que se envía en If-Match para
-      reemplazar su archivo. Exige menu:images:write porque solo sirve para
-      preparar ese reemplazo.
+      Consulta pública que devuelve los metadatos de la imagen y su ETag vigente
+      sin autenticación ni permisos. El ETag se envía en If-Match para reemplazar
+      el archivo.
     parameters:
       - $ref: ../openapi.yaml#/components/parameters/IfNoneMatch
     responses:
@@ -139,10 +139,6 @@ imageById:
                     thumbnailUrl: https://cdn.example.com/menu/hamburguesa-hawaiana-thumb.jpg
       '304':
         $ref: ../openapi.yaml#/components/responses/NotModified
-      '401':
-        $ref: ../openapi.yaml#/components/responses/Unauthorized
-      '403':
-        $ref: ../openapi.yaml#/components/responses/Forbidden
       '404':
         $ref: ../openapi.yaml#/components/responses/NotFound
       '429':

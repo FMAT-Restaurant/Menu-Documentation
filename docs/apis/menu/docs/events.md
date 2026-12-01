@@ -1,6 +1,6 @@
 # Eventos del servicio Menu
 
-El contrato canónico de los eventos asíncronos entre Menu e Inventario es [asyncapi.yaml](../asyncapi.yaml) (AsyncAPI 3.1.0, versión 1.0.0), alineado con la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0 ([integración con Inventario](../../../ers/requirements/integracion-con-inventario.md), RF-INTG-03..05). Los eventos viajan por RabbitMQ (AMQP) y el host del broker se define en cada despliegue. Estos cuatro eventos son todos los del servicio; Menu no emite eventos de catálogo a otros consumidores (RF-CONS-05.CA1).
+El contrato canónico de los eventos asíncronos entre Menu e Inventario es [asyncapi.yaml](../asyncapi.yaml) (AsyncAPI 3.1.0, versión 2.0.0), alineado con la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0 ([integración con Inventario](../../../ers/requirements/integracion-con-inventario.md), RF-INTG-03..05). Los eventos viajan por RabbitMQ (AMQP) y el host del broker se define en cada despliegue. Estos cuatro eventos son todos los del servicio; Menu no emite eventos de catálogo a otros consumidores (RF-CONS-05.CA1).
 
 La vista renderizada del contrato se publica en el [sitio de documentación](https://fmat-restaurant.github.io/Menu-Documentation/events/).
 
@@ -142,21 +142,21 @@ Inventario comunica si un origen de contenido está disponible (RF-INTG-03).
 
 | Campo | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `sourceId` | string (uuid) | Sí | Identificador del origen: el de la receta o el de la opción. |
+| `plateId` | string (uuid) | Sí | Identificador de la receta o de la opción. Es el mismo UUID que Menu envió como `sourceId`. |
 | `isAvailable` | boolean | Sí | `true` si el origen está disponible y `false` si no lo está. |
 
 La receta deja de estar disponible:
 
 ```json
 {
-  "sourceId": "c4813f65-00b4-4921-874e-03c555796401",
+  "plateId": "c4813f65-00b4-4921-874e-03c555796401",
   "isAvailable": false
 }
 ```
 
 Reglas:
 
-- El evento fija la disponibilidad de toda opción cuyo origen es `sourceId`: si es una receta, de todas las opciones que la usan; si es una opción `INVENTORY_ITEM`, de esa opción.
+- El evento fija la disponibilidad de las opciones cuyo origen identifica `plateId`. Si identifica una receta, el cambio aplica a todas las opciones que la usan. Si identifica una opción `INVENTORY_ITEM`, aplica a esa opción.
 - El cambio se propaga a los grupos de selección, las ofertas y las entradas (RF-DISP-06).
 - Ningún evento cambia `status`.
 - Un artículo retirado de Inventario llega como `isAvailable: false` en cada origen que lo contiene; no existe un evento de retiro.
