@@ -1,6 +1,6 @@
 # Contrato OpenAPI del servicio Menu
 
-Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 9.0.0; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
+Esta carpeta contiene la especificación modular de las operaciones de Menu y las referencias `GET /items` y `GET /items/{id}` del servicio externo de Inventario. Estas dos operaciones pertenecen a Inventario: el frontend las llama directamente en el host propio de ese servicio y el backend de Menu no las implementa, aunque Menu consulta Inventario de forma síncrona para validar los artículos que se referencian. La fuente canónica del contrato es [openapi.yaml](../openapi.yaml), versión 10.0.0; la fuente de requisitos y dominio es la [ERS del servicio Menu](../../../ers/README.md), versión 3.3.0, con la que el contrato está alineado. Los eventos asíncronos con Inventario se definen en [asyncapi.yaml](../asyncapi.yaml) y se resumen en [events.md](events.md).
 
 ## Índice
 
@@ -58,7 +58,7 @@ Reglas condicionales de los dos PATCH que declaran dos permisos:
 - `PATCH /menu/entries/{entryId}`: un cuerpo sin `status` exige `menu:entries:write`; un cuerpo con solo `status` exige `menu:entries:status`; un cuerpo que mezcla `status` con otros campos exige ambos permisos.
 - `PATCH /menu/offers/{offerId}`: cuenta como cambio de estado el `status` de la oferta o el `status` de una opción existente (con `optionId`); el `status` de una opción nueva forma parte de su alta. Un cuerpo sin cambios de estado exige `menu:offers:write`; un cuerpo con solo cambios de estado exige `menu:offers:status`; un cuerpo que los mezcla con otros cambios exige ambos permisos.
 
-Inventario autoriza sus propias rutas. `GET /items` exige `inventory:items:read`. Menu no autentica a quien solicita ni asigna permisos (RF-GEN-01).
+Inventario autoriza sus propias rutas. `GET /items` y `GET /items/{id}` exigen `inventory:items:read`. Menu no autentica a quien solicita ni asigna permisos (RF-GEN-01).
 
 ## Estados y disponibilidad
 
@@ -182,11 +182,11 @@ Los datos de `inventoryItem` incluidos en las líneas de ingrediente se leen de 
 
 ## Inventario
 
-`InventoryItem.id` e `inventoryItemId` son strings opacos sin requisito de formato UUID, por ejemplo `CARNE-150G`.
+En las respuestas y solicitudes de Menu, `InventoryItem.id` e `inventoryItemId` son strings opacos. Las respuestas de Inventario identifican cada artículo con `_id`.
 
 `GET /items` devuelve solo artículos activos (`isActive: true`), en orden estable por `_id` ascendente. La respuesta `200` contiene `items`, `total`, `page`, `limit` y `totalPages`. El esquema y el ejemplo de respuesta completa están en la [referencia OpenAPI de Inventario](../paths/inventory.yaml).
 
-El guard de Inventario valida el JWT en `Authorization: Bearer <token>` y lee las cabeceras proxy `x-user-id` y `x-user-permissions`. El listado requiere `inventory:items:read`.
+En ambas operaciones, el guard de Inventario valida el JWT en `Authorization: Bearer <token>` y lee las cabeceras proxy `x-user-id` y `x-user-permissions`.
 
 | Parámetro opcional | Tipo | Comportamiento |
 |---|---|---|
@@ -210,7 +210,19 @@ curl -H "Authorization: Bearer $TOKEN" \
 - `401` si falta `Authorization: Bearer <token>` o se usa otro esquema como `Basic`.
 - `403` si falta `inventory:items:read`.
 
-`GET /items/{id}` consulta el detalle mediante un `id` de tipo string genérico y devuelve `data` con `id`, `name` y `unit`. Lo no documentado aquí se rige según el contrato de Inventario.
+`GET /items/{id}` recibe un ObjectId de MongoDB de 24 caracteres hexadecimales. La respuesta `200` contiene directamente el objeto del artículo activo, con los mismos campos de cada elemento del listado y dos campos calculados siempre presentes.
+
+- `availableStock` es `max(0, totalStock - reservedStock)`.
+- `status` es `OPTIMO` cuando `availableStock > minStock`, `BAJO` cuando `0 < availableStock ≤ minStock` y `CRITICO` cuando `availableStock ≤ 0`.
+
+Inventario valida el ID antes de consultar. Un ID mal formado, inexistente o de un artículo dado de baja devuelve `404` con el mensaje `Item con id '<id>' no encontrado`. Si falta la credencial Bearer o se usa otro esquema, devuelve `401`. Si falta el permiso, devuelve `403`.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+     -H "x-user-id: 1" \
+     -H "x-user-permissions: inventory:items:read" \
+     http://localhost:3000/items/665f1a2b3c4d5e6f7a8b9c0d
+```
 
 Menu valida de forma síncrona con Inventario los artículos de las opciones `INVENTORY_ITEM` y de las recetas al crearlas o modificarlas: un artículo inexistente devuelve `422` y, si Inventario no responde, Menu devuelve `502` sin crear o modificar el recurso ni aplicar cambios parciales (RF-INTG-01, RF-INTG-02).
 

@@ -229,18 +229,66 @@ ImageUploadResponse:
     data:
       $ref: '#/Image'
 
-InventoryItemResponse:
+InventoryCatalogItem:
   type: object
-  description: Respuesta con el artículo de inventario consultado.
-  required: [data]
+  description: Artículo activo del catálogo de Inventario.
   properties:
-    data:
-      $ref: '#/InventoryItem'
-  example:
-    data:
-      id: CARNE-150G
-      name: Carne Molida Res 80/20
-      unit: g
+    _id:
+      type: string
+    sku:
+      type: string
+    name:
+      type: string
+    description:
+      type: string
+    category:
+      type: string
+    unit:
+      type: string
+    minStock:
+      type: number
+    isPerishable:
+      type: boolean
+    storageCondition:
+      type: string
+    averageCost:
+      type: number
+    supplierIdSugested:
+      type: string
+    reservedStock:
+      type: number
+    totalStock:
+      type: number
+    isActive:
+      type: boolean
+      const: true
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+
+InventoryItemResponse:
+  description: Artículo activo de Inventario con sus campos calculados.
+  allOf:
+    - $ref: '#/InventoryCatalogItem'
+    - type: object
+      required: [availableStock, status]
+      properties:
+        availableStock:
+          type: number
+          minimum: 0
+          readOnly: true
+          description: Existencia disponible, calculada como max(0, totalStock - reservedStock).
+        status:
+          type: string
+          enum: [OPTIMO, BAJO, CRITICO]
+          readOnly: true
+          description: >-
+            Estado calculado según la existencia disponible. OPTIMO si
+            availableStock > minStock, BAJO si 0 < availableStock ≤ minStock
+            y CRITICO si availableStock ≤ 0.
 
 InventoryItemListResponse:
   type: object
@@ -251,43 +299,7 @@ InventoryItemListResponse:
       type: array
       description: Artículos de la página, ordenados por _id ascendente.
       items:
-        type: object
-        properties:
-          _id:
-            type: string
-          sku:
-            type: string
-          name:
-            type: string
-          description:
-            type: string
-          category:
-            type: string
-          unit:
-            type: string
-          minStock:
-            type: number
-          isPerishable:
-            type: boolean
-          storageCondition:
-            type: string
-          averageCost:
-            type: number
-          supplierIdSugested:
-            type: string
-          reservedStock:
-            type: number
-          totalStock:
-            type: number
-          isActive:
-            type: boolean
-            const: true
-          createdAt:
-            type: string
-            format: date-time
-          updatedAt:
-            type: string
-            format: date-time
+        $ref: '#/InventoryCatalogItem'
     total:
       type: integer
       minimum: 0

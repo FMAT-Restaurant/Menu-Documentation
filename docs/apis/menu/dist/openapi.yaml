@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: API de Menu y referencia externa de Inventario
-  version: 9.0.0
+  version: 10.0.0
   description: |-
-    Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las consultas externas de Inventario. Las operaciones de Menu se organizan por recurso bajo el prefijo /menu y sus rutas son relativas a una URL base que termina en /api/v1; el contrato no define el host de despliegue. El frontend llama directamente al microservicio de Inventario para /items y /items/{id}; el backend de Menu no implementa esas rutas. El listado de Inventario identifica cada artículo con _id. InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
+    Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las consultas externas de Inventario. Las operaciones de Menu se organizan por recurso bajo el prefijo /menu y sus rutas son relativas a una URL base que termina en /api/v1; el contrato no define el host de despliegue. El frontend llama directamente al microservicio de Inventario para /items y /items/{id}; el backend de Menu no implementa esas rutas. Las respuestas de Inventario identifican cada artículo con _id. En el contrato de Menu, InventoryItem.id e inventoryItemId son strings opacos sin formato impuesto.
 
     Permisos de Menu. La credencial Bearer es un JWT emitido por un servicio externo que incluye la lista permissions con valores de formato modulo:recurso:accion. Las operaciones protegidas declaran en x-required-permission los permisos que exigen. Si falta un permiso requerido, se responde 403 sin aplicar cambios. GET /menu/media/images/{imageId} es público y se puede consultar sin token ni permisos. En PATCH /menu/entries/{entryId} y PATCH /menu/offers/{offerId} la lista contiene el permiso de gestión y el de estado: un cuerpo sin cambios de estado exige el de gestión, uno con solo cambios de estado exige el de estado y uno que los mezcla exige ambos. Menu no autentica a quien solicita ni asigna permisos.
 
@@ -1755,25 +1755,39 @@ paths:
       - name: id
         in: path
         required: true
-        description: Identificador opaco del artículo de Inventario, sin formato impuesto.
+        description: ObjectId de MongoDB compuesto por 24 caracteres hexadecimales.
         schema:
           type: string
-          example: CARNE-150G
+          pattern: ^[0-9a-fA-F]{24}$
+          example: 665f1a2b3c4d5e6f7a8b9c0d
     get:
       tags:
         - Inventario
       operationId: getInventoryItem
-      x-required-permission: []
+      security:
+        - inventoryBearerAuth: []
+      x-required-permission:
+        - inventory:items:read
       summary: Consultar artículo por ID
-      description: 'Operación del microservicio externo de Inventario para consultar un artículo por su identificador. El backend de Menu consulta de forma síncrona el artículo en Inventario al crear o modificar opciones INVENTORY_ITEM y recetas, y al responder consultas de recetas: si el artículo no existe responde 422 y si Inventario no responde, 502. La autenticación y la autorización de esta ruta las define el servicio de Inventario; x-required-permission está vacío. Lo no documentado aquí se rige por el contrato de Inventario.'
+      description: Inventario devuelve el artículo activo (isActive igual a true) por su ObjectId, incluidos los campos calculados availableStock y status. El guard valida el JWT de Authorization y lee la identidad y los permisos de las cabeceras proxy. Requiere inventory:items:read. El backend de Menu consulta Inventario de forma síncrona al crear o modificar opciones INVENTORY_ITEM y recetas, y al responder consultas de recetas. En sus propias operaciones, Menu responde 422 si el artículo no existe y 502 si Inventario no responde.
       parameters:
-        - $ref: '#/components/parameters/IfNoneMatch'
+        - name: x-user-id
+          in: header
+          required: true
+          description: Identificador del usuario proporcionado por el proxy.
+          schema:
+            type: string
+          example: '1'
+        - name: x-user-permissions
+          in: header
+          required: true
+          description: Permisos del usuario proporcionados por el proxy.
+          schema:
+            type: string
+          example: inventory:items:read
       responses:
         '200':
-          description: Artículo de inventario encontrado.
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
+          description: Artículo activo con sus campos calculados.
           content:
             application/json:
               schema:
@@ -1782,20 +1796,30 @@ paths:
                 articuloEncontrado:
                   summary: Artículo de inventario encontrado
                   value:
-                    data:
-                      id: CARNE-150G
-                      name: Carne Molida Res 80/20
-                      unit: g
-        '304':
-          $ref: '#/components/responses/NotModified'
+                    _id: 665f1a2b3c4d5e6f7a8b9c0d
+                    sku: ING-0001
+                    name: Tomate
+                    description: Tomate fresco
+                    category: Verduras
+                    unit: kg
+                    minStock: 5
+                    isPerishable: true
+                    storageCondition: Refrigerado
+                    averageCost: 18.5
+                    supplierIdSugested: 665a...
+                    reservedStock: 2
+                    totalStock: 30
+                    isActive: true
+                    createdAt: '2026-11-20T12:00:00Z'
+                    updatedAt: '2026-11-30T12:00:00Z'
+                    availableStock: 28
+                    status: OPTIMO
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Falta Authorization con esquema Bearer o el JWT es inválido. Se rechazan otros esquemas, como Basic.
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: El usuario carece del permiso inventory:items:read.
         '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
+          description: 'El id no es un ObjectId válido o no identifica un artículo activo. Inventario valida el formato antes de consultar la base de datos y devuelve 404 también para un id mal formado. Mensaje: Item con id ''<id>'' no encontrado'
   /menu/media/images:
     post:
       tags:
@@ -2203,43 +2227,7 @@ components:
           type: array
           description: Artículos de la página, ordenados por _id ascendente.
           items:
-            type: object
-            properties:
-              _id:
-                type: string
-              sku:
-                type: string
-              name:
-                type: string
-              description:
-                type: string
-              category:
-                type: string
-              unit:
-                type: string
-              minStock:
-                type: number
-              isPerishable:
-                type: boolean
-              storageCondition:
-                type: string
-              averageCost:
-                type: number
-              supplierIdSugested:
-                type: string
-              reservedStock:
-                type: number
-              totalStock:
-                type: number
-              isActive:
-                type: boolean
-                const: true
-              createdAt:
-                type: string
-                format: date-time
-              updatedAt:
-                type: string
-                format: date-time
+            $ref: '#/components/schemas/InventoryCatalogItem'
         total:
           type: integer
           minimum: 0
@@ -2258,18 +2246,27 @@ components:
           minimum: 0
           description: Total de páginas de la consulta.
     InventoryItemResponse:
-      type: object
-      description: Respuesta con el artículo de inventario consultado.
-      required:
-        - data
-      properties:
-        data:
-          $ref: '#/components/schemas/InventoryItem'
-      example:
-        data:
-          id: CARNE-150G
-          name: Carne Molida Res 80/20
-          unit: g
+      description: Artículo activo de Inventario con sus campos calculados.
+      allOf:
+        - $ref: '#/components/schemas/InventoryCatalogItem'
+        - type: object
+          required:
+            - availableStock
+            - status
+          properties:
+            availableStock:
+              type: number
+              minimum: 0
+              readOnly: true
+              description: Existencia disponible, calculada como max(0, totalStock - reservedStock).
+            status:
+              type: string
+              enum:
+                - OPTIMO
+                - BAJO
+                - CRITICO
+              readOnly: true
+              description: Estado calculado según la existencia disponible. OPTIMO si availableStock > minStock, BAJO si 0 < availableStock ≤ minStock y CRITICO si availableStock ≤ 0.
     Category:
       type: object
       description: Categoría comercial que permite clasificar las entradas del catálogo.
@@ -3795,6 +3792,45 @@ components:
               - displayName
               - inventoryItemId
               - quantity
+    InventoryCatalogItem:
+      type: object
+      description: Artículo activo del catálogo de Inventario.
+      properties:
+        _id:
+          type: string
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        unit:
+          type: string
+        minStock:
+          type: number
+        isPerishable:
+          type: boolean
+        storageCondition:
+          type: string
+        averageCost:
+          type: number
+        supplierIdSugested:
+          type: string
+        reservedStock:
+          type: number
+        totalStock:
+          type: number
+        isActive:
+          type: boolean
+          const: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
   parameters:
     Page:
       name: page

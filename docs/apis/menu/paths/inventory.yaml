@@ -117,32 +117,45 @@ inventoryItemById:
     - name: id
       in: path
       required: true
-      description: Identificador opaco del artículo de Inventario, sin formato impuesto.
+      description: ObjectId de MongoDB compuesto por 24 caracteres hexadecimales.
       schema:
         type: string
-        example: CARNE-150G
+        pattern: '^[0-9a-fA-F]{24}$'
+        example: 665f1a2b3c4d5e6f7a8b9c0d
   get:
     tags: [Inventario]
     operationId: getInventoryItem
-    x-required-permission: []
+    security:
+      - inventoryBearerAuth: []
+    x-required-permission: [inventory:items:read]
     summary: Consultar artículo por ID
     description: >-
-      Operación del microservicio externo de Inventario para consultar un
-      artículo por su identificador. El backend de Menu consulta de forma
-      síncrona el artículo en Inventario al crear o modificar opciones
-      INVENTORY_ITEM y recetas, y al responder consultas de recetas: si el
-      artículo no existe responde 422 y si Inventario no responde, 502. La
-      autenticación y la autorización de esta ruta las define el servicio de
-      Inventario; x-required-permission está vacío. Lo no documentado aquí se
-      rige por el contrato de Inventario.
+      Inventario devuelve el artículo activo (isActive igual a true) por su
+      ObjectId, incluidos los campos calculados availableStock y status. El
+      guard valida el JWT de Authorization y lee la identidad y los permisos
+      de las cabeceras proxy. Requiere inventory:items:read.
+      El backend de Menu consulta Inventario de forma síncrona al crear o
+      modificar opciones INVENTORY_ITEM y recetas, y al responder consultas
+      de recetas. En sus propias operaciones, Menu responde 422 si el artículo
+      no existe y 502 si Inventario no responde.
     parameters:
-      - $ref: ../openapi.yaml#/components/parameters/IfNoneMatch
+      - name: x-user-id
+        in: header
+        required: true
+        description: Identificador del usuario proporcionado por el proxy.
+        schema:
+          type: string
+        example: '1'
+      - name: x-user-permissions
+        in: header
+        required: true
+        description: Permisos del usuario proporcionados por el proxy.
+        schema:
+          type: string
+        example: inventory:items:read
     responses:
       '200':
-        description: Artículo de inventario encontrado.
-        headers:
-          ETag:
-            $ref: ../openapi.yaml#/components/headers/ETag
+        description: Artículo activo con sus campos calculados.
         content:
           application/json:
             schema:
@@ -151,17 +164,33 @@ inventoryItemById:
               articuloEncontrado:
                 summary: Artículo de inventario encontrado
                 value:
-                  data:
-                    id: CARNE-150G
-                    name: Carne Molida Res 80/20
-                    unit: g
-      '304':
-        $ref: ../openapi.yaml#/components/responses/NotModified
+                  _id: 665f1a2b3c4d5e6f7a8b9c0d
+                  sku: ING-0001
+                  name: Tomate
+                  description: Tomate fresco
+                  category: Verduras
+                  unit: kg
+                  minStock: 5
+                  isPerishable: true
+                  storageCondition: Refrigerado
+                  averageCost: 18.5
+                  supplierIdSugested: '665a...'
+                  reservedStock: 2
+                  totalStock: 30
+                  isActive: true
+                  createdAt: '2026-11-20T12:00:00Z'
+                  updatedAt: '2026-11-30T12:00:00Z'
+                  availableStock: 28
+                  status: OPTIMO
       '401':
-        $ref: ../openapi.yaml#/components/responses/Unauthorized
+        description: >-
+          Falta Authorization con esquema Bearer o el JWT es inválido.
+          Se rechazan otros esquemas, como Basic.
       '403':
-        $ref: ../openapi.yaml#/components/responses/Forbidden
+        description: El usuario carece del permiso inventory:items:read.
       '404':
-        $ref: ../openapi.yaml#/components/responses/NotFound
-      '429':
-        $ref: ../openapi.yaml#/components/responses/TooManyRequests
+        description: >-
+          El id no es un ObjectId válido o no identifica un artículo activo.
+          Inventario valida el formato antes de consultar la base de datos y
+          devuelve 404 también para un id mal formado.
+          Mensaje: Item con id '<id>' no encontrado
