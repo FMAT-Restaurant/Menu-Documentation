@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de Menu y referencia externa de Inventario
-  version: 8.0.1
+  version: 8.0.2
   description: >-
     Contrato HTTP del servicio Menu, alineado con la ERS 3.3.0, con referencias a las
     consultas externas de Inventario. Las operaciones de Menu se organizan por recurso
